@@ -3,12 +3,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { catalog, priceLines } from './catalog.mjs';
 
 const stages = ['Déposée', 'En traitement', 'Prête', 'Retirée'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digest = token => createHash('sha256').update(token).digest('hex');
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const dateOnly = value => value.toISOString().slice(0, 10);
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(+parsed) && dateOnly(parsed) === value;
+}
 
 function passwordHash(password, salt = randomBytes(16).toString('hex')) {
   return salt + ':' + scryptSync(password, salt, 64).toString('hex');
@@ -42,6 +48,18 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
       client_id TEXT NOT NULL REFERENCES users(id), items TEXT NOT NULL,
       cents INTEGER NOT NULL, due TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0,
       created TEXT NOT NULL, history TEXT NOT NULL, request_id TEXT UNIQUE
+    );
+    CREATE TABLE IF NOT EXISTS appointments (
+      id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES users(id),
+      date TEXT NOT NULL, slot TEXT NOT NULL, note TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', created TEXT NOT NULL,
+      order_id TEXT UNIQUE REFERENCES orders(id)
+    );
+    CREATE TABLE IF NOT EXISTS order_lines (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id), lines TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS payments (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id), method TEXT NOT NULL, paid_at TEXT NOT NULL
     );
   `);
 
@@ -122,6 +140,7 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
   }
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, demo }));
+  app.get('/api/catalog', (_req, res) => res.json(catalog));
   app.post('/api/auth/register', limitAuth, (req, res) => {
     const name = clean(req.body?.name, 80);
     const email = clean(req.body?.email, 254).toLowerCase();
@@ -158,14 +177,62 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     next();
   }
 
-  const orderQuery = `SELECT o.*, u.name AS clientName, u.email AS clientEmail
-    FROM orders o JOIN users u ON u.id = o.client_id`;
+  const orderQuery = `SELECT o.*, u.name AS clientName, u.email AS clientEmail,
+    l.lines, p.method, p.paid_at AS paidAt
+    FROM orders o JOIN users u ON u.id = o.client_id
+    LEFT JOIN order_lines l ON l.order_id = o.id LEFT JOIN payments p ON p.order_id = o.id`;
   const byId = db.prepare(orderQuery + ' WHERE o.id = ?');
   const formatOrder = order => ({
     id: order.id, reference: 'PS-' + String(order.number).padStart(4, '0'),
     clientName: order.clientName, clientEmail: order.clientEmail, items: order.items,
     cents: order.cents, due: order.due, status: order.status, created: order.created,
-    history: JSON.parse(order.history),
+    history: JSON.parse(order.history), lines: order.lines ? JSON.parse(order.lines) : [],
+    payment: order.paidAt ? { method: order.method, at: order.paidAt } : null,
+  });
+  const appointmentQuery = `SELECT a.id, a.client_id, a.date, a.slot, a.note, a.status, a.created,
+    a.order_id AS orderId, u.name AS clientName, u.email AS clientEmail
+    FROM appointments a JOIN users u ON u.id = a.client_id`;
+  const appointmentById = db.prepare(appointmentQuery + ' WHERE a.id = ?');
+  const appointmentView = ({ client_id, ...data }) => data;
+  app.get('/api/appointments', (req, res) => {
+    const rows = req.user.role === 'staff'
+      ? db.prepare(appointmentQuery + ' ORDER BY a.date, a.created DESC').all()
+      : db.prepare(appointmentQuery + ' WHERE a.client_id = ? ORDER BY a.created DESC').all(req.user.id);
+    res.json(rows.map(appointmentView));
+  });
+  app.post('/api/appointments', (req, res) => {
+    if (req.user.role !== 'client') return fail(res, 403, 'Cette action est réservée au client.');
+    const { date, slot } = req.body ?? {};
+    const note = clean(req.body?.note, 300);
+    if (!validDate(date) || date < dateOnly(new Date()) || !['morning', 'afternoon'].includes(slot) || !note) {
+      return fail(res, 400, 'Choisissez une date à venir, un créneau et décrivez les vêtements.');
+    }
+    const repeated = db.prepare(`SELECT id, note FROM appointments WHERE client_id = ? AND date = ? AND slot = ?
+      AND status IN ('pending','confirmed')`).get(req.user.id, date, slot);
+    if (repeated) {
+      if (repeated.note !== note) return fail(res, 409, 'Vous avez déjà une demande active pour ce créneau.');
+      return res.json(appointmentView(appointmentById.get(repeated.id)));
+    }
+    const id = randomUUID();
+    db.prepare('INSERT INTO appointments (id, client_id, date, slot, note, created) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, req.user.id, date, slot, note, new Date().toISOString());
+    res.status(201).json(appointmentView(appointmentById.get(id)));
+  });
+  app.patch('/api/appointments/:id', (req, res) => {
+    const row = appointmentById.get(req.params.id);
+    const merchant = req.user.role === 'staff';
+    if (!row || (!merchant && row.client_id !== req.user.id)) return fail(res, 404, 'Demande introuvable.');
+    const status = req.body?.status;
+    const allowed = merchant ? ['confirmed', 'rejected'] : ['cancelled'];
+    if (!allowed.includes(status)) return fail(res, 403, 'Cette action n’est pas disponible pour votre compte.');
+    if (status === row.status) return res.json(appointmentView(row));
+    if (row.status !== 'pending' && (row.status !== 'confirmed' || status !== 'cancelled')) {
+      return fail(res, 409, 'Cette demande a déjà été traitée.');
+    }
+    const change = db.prepare('UPDATE appointments SET status = ? WHERE id = ? AND status = ?')
+      .run(status, row.id, row.status);
+    if (!change.changes) return fail(res, 409, 'Cette demande a déjà été traitée.');
+    res.json(appointmentView(appointmentById.get(row.id)));
   });
   app.get('/api/me', (req, res) => res.json(publicUser(req.user)));
   app.post('/api/auth/logout', (req, res) => {
@@ -184,12 +251,14 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     res.json(formatOrder(order));
   });
   app.post('/api/orders', staff, (req, res) => {
-    const items = clean(req.body?.items, 300);
+    const selection = req.body?.selection;
+    const pricing = selection === undefined ? null : priceLines(selection);
+    const items = pricing?.items ?? clean(req.body?.items, 300);
     const email = clean(req.body?.email, 254).toLowerCase();
-    const { cents, due, requestId } = req.body ?? {};
-    const parsed = typeof due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(due + 'T00:00:00Z') : null;
-    if (!items || !emailPattern.test(email) || !Number.isInteger(cents) || cents < 1 || cents > 1000000 ||
-        !parsed || Number.isNaN(+parsed) || dateOnly(parsed) !== due ||
+    const { due, requestId, appointmentId } = req.body ?? {};
+    const cents = pricing?.cents ?? req.body?.cents;
+    if ((selection !== undefined && !pricing) || !items || !emailPattern.test(email) || !Number.isInteger(cents) || cents < 1 || cents > 1000000 ||
+        !validDate(due) || (appointmentId !== undefined && (typeof appointmentId !== 'string' || !appointmentId)) ||
         typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{12,80}$/.test(requestId)) {
       return fail(res, 400, 'Vérifiez l’e-mail, les vêtements, le prix et la date de retrait.');
     }
@@ -197,16 +266,52 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (!client) return fail(res, 404, 'Aucun compte client avec cet e-mail. Demandez au client de s’inscrire.');
     const existing = db.prepare('SELECT * FROM orders WHERE request_id = ?').get(requestId);
     if (existing) {
-      if (existing.client_id !== client.id || existing.items !== items || existing.cents !== cents || existing.due !== due) {
+      const storedOrder = byId.get(existing.id);
+      const storedAppointment = db.prepare('SELECT id FROM appointments WHERE order_id = ?').get(existing.id);
+      if (existing.client_id !== client.id || existing.items !== items || existing.cents !== cents || existing.due !== due ||
+        storedOrder.lines !== (pricing ? JSON.stringify(pricing.lines) : null) || storedAppointment?.id !== appointmentId) {
         return fail(res, 409, 'Ce brouillon correspond à un dépôt déjà enregistré. Vérifiez vos commandes.');
       }
       return res.json(formatOrder(byId.get(existing.id)));
     }
+    const appointment = appointmentId ? appointmentById.get(appointmentId) : null;
+    if (appointmentId && (!appointment || appointment.client_id !== client.id || appointment.status !== 'confirmed')) {
+      return fail(res, 409, 'Cette demande doit être confirmée et liée à ce client.');
+    }
+    if (appointment && due < appointment.date) {
+      return fail(res, 400, 'Le retrait ne peut pas précéder le rendez-vous de dépôt.');
+    }
     const id = randomUUID();
     const at = new Date().toISOString();
-    db.prepare(`INSERT INTO orders (id, client_id, items, cents, due, created, history, request_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, client.id, items, cents, due, at, JSON.stringify([{ status: 0, at }]), requestId);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(`INSERT INTO orders (id, client_id, items, cents, due, created, history, request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, client.id, items, cents, due, at, JSON.stringify([{ status: 0, at }]), requestId);
+      if (pricing) db.prepare('INSERT INTO order_lines VALUES (?, ?)').run(id, JSON.stringify(pricing.lines));
+      if (appointment) {
+        const changed = db.prepare("UPDATE appointments SET order_id = ?, status = 'completed' WHERE id = ? AND status = 'confirmed'")
+          .run(id, appointment.id);
+        if (!changed.changes) {
+          db.exec('ROLLBACK');
+          return fail(res, 409, 'La demande a déjà été traitée. Actualisez la liste.');
+        }
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
     res.status(201).json(formatOrder(byId.get(id)));
+  });
+  app.post('/api/orders/:id/payment', staff, (req, res) => {
+    const order = byId.get(req.params.id);
+    const method = req.body?.method;
+    if (!order) return fail(res, 404, 'Commande introuvable.');
+    if (!['cash', 'card'].includes(method)) return fail(res, 400, 'Choisissez le mode de règlement reçu au comptoir.');
+    const result = db.prepare('INSERT OR IGNORE INTO payments VALUES (?, ?, ?)').run(order.id, method, new Date().toISOString());
+    const updated = byId.get(order.id);
+    if (!result.changes && updated.method !== method) return fail(res, 409, 'Cette commande est déjà réglée.');
+    res.status(result.changes ? 201 : 200).json(formatOrder(updated));
   });
   app.patch('/api/orders/:id/status', staff, (req, res) => {
     const order = byId.get(req.params.id);

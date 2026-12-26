@@ -4,12 +4,12 @@
 
 | Lot | Partie à prendre en charge | Vérification à montrer |
 | --- | --- | --- |
-| A | Connexion, inscription et navigation | Un compte client et un compte commerçant arrivent dans les bons espaces. |
-| B | Tableau de bord | Les compteurs et la liste du jour reflètent les commandes de l’API. |
-| C | Formulaire et brouillon | Une saisie incomplète est récupérée après fermeture. |
-| D | Commandes commerçant | Une commande se retrouve et avance dans le bon ordre. |
-| E | Liste et détail client | Le client voit son dépôt et peut actualiser son historique. |
-| F | API, base et vérifications | Les droits d’accès, la persistance et le rejeu sont testés. |
+| A | Accueil, authentification et navigation | Le logo ramène à l’accueil de chaque espace et chaque compte accède aux bons écrans. |
+| B | Catalogue, quantités et brouillon | Le total suit les quantités. Le brouillon reprend une demande et les articles choisis. |
+| C | Rendez-vous client et commerçant | Une demande passe de la proposition à la confirmation, puis au dépôt associé. |
+| D | Tableau de bord et atelier | Les compteurs, les filtres et les changements de statut reflètent les commandes. |
+| E | Règlements et suivi client | Un règlement saisi au comptoir apparaît dans le détail avec les articles et les étapes. |
+| F | API, base et recette | Les droits, le calcul, la persistance et le rejeu sont testés. |
 
 À cinq, regrouper B et D. À quatre, regrouper aussi C et E. Le responsable d’équipe est désigné par les étudiants. Tenir la fiche à partir des commits et des pull requests de chacun.
 

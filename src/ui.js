@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { money, shortDate, statuses } from './format';
 
 export const c = {
@@ -32,11 +33,22 @@ export function IconTile({ name, fill = c.blueLight, color = c.blue, size = 42 }
 }
 
 export function Brand({ action, actionIcon = 'logout', actionLabel = 'Se déconnecter' }) {
+  const navigation = useNavigation();
+  function goHome() {
+    const state = navigation.getState();
+    const home = state.routeNames.includes('Accueil') ? 'Accueil' : 'Mes commandes';
+    if (state.type === 'stack') {
+      if (state.routes[state.index]?.name !== home) navigation.popTo(home);
+    } else {
+      navigation.navigate(home);
+    }
+  }
   return <View style={s.spread}>
-    <View style={s.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Pressing Suivi, retour à l’accueil" onPress={goHome}
+      style={({ pressed }) => [s.row, { minHeight: 44, opacity: pressed ? 0.6 : 1 }]}>
       <IconTile name="hanger" fill={c.navy} color={c.mint} size={39} />
       <Text style={{ fontSize: 18, fontWeight: '800', color: c.ink, letterSpacing: -0.55 }}>Pressing Suivi</Text>
-    </View>
+    </Pressable>
     {action && <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} hitSlop={6} onPress={action}
       style={({ pressed }) => [s.card, { padding: 10, borderRadius: 12, opacity: pressed ? 0.55 : 1 }]}>
       <Icon name={actionIcon} color={c.muted} />
@@ -146,9 +158,9 @@ export function OrderCard({ order, staff, onPress, children }) {
     : <View style={style}>{content}</View>;
 }
 
-export function FilterBar({ choices, value, onChange }) {
+export function FilterBar({ choices, value, onChange, disabled = false }) {
   return <View style={[s.row, { flexWrap: 'wrap', gap: 7 }]}>
-    {choices.map(([key, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === value }} onPress={() => onChange(key)}
+    {choices.map(([key, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === value, disabled }} disabled={disabled} onPress={() => onChange(key)}
       style={{ backgroundColor: key === value ? c.navy : c.paper, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: key === value ? c.navy : c.border }}>
       <Text style={[s.small, { color: key === value ? c.paper : c.muted }]}>{label}</Text>
     </Pressable>)}

@@ -25,6 +25,8 @@ Dans PowerShell, définir `$env:STAFF_EMAIL` et `$env:STAFF_PASSWORD` avant le p
 2. `src/screens.js` lit les commandes et valide la saisie. `src/ui.js` définit les composants visuels réutilisés. `src/api.js` gère les appels REST, leurs délais et les erreurs réseau.
 3. `server/app.mjs` valide le jeton, le rôle et les champs. Les montants sont stockés en centimes. SQLite enregistre les utilisateurs, les sessions et les commandes. Chaque étape indique le statut et sa date.
 4. La clé d’envoi du brouillon permet de répéter une requête de création après une coupure sans créer de deuxième commande. Les changements de statut suivent la progression prévue et un même statut répété ne double pas l’historique.
+5. Les tarifs sont définis dans `server/catalog.mjs`. Les quantités sont validées et le prix est recalculé côté serveur. Les lignes de prix sont enregistrées avec la commande. Si elle provient d’un rendez-vous confirmé, les écritures du dépôt et du rendez-vous font partie de la même transaction.
+6. Les rendez-vous, les lignes de commande et les règlements utilisent des tables supplémentaires. Les commandes de la première version restent lisibles après l’ouverture de leur base.
 
 ### Stockage
 
@@ -41,14 +43,19 @@ La session expire après sept jours ou à la déconnexion quand le serveur est j
 | Méthode et chemin | Accès | Rôle de la route |
 | --- | --- | --- |
 | GET /api/health | Public | Vérifier la disponibilité du serveur et le mode démo. |
+| GET /api/catalog | Public | Obtenir le catalogue et les prix unitaires en centimes. |
 | POST /api/auth/register | Public | Créer un compte client. |
 | POST /api/auth/login | Public | Vérifier le compte et ouvrir une session. |
 | GET /api/me | Connecté | Restituer le profil de la session. |
 | POST /api/auth/logout | Connecté | Fermer la session côté serveur. |
 | GET /api/orders | Connecté | Lister les commandes correspondant au rôle. |
 | GET /api/orders/:id | Connecté | Ouvrir une commande. Un client doit en être propriétaire. |
-| POST /api/orders | Commerçant | Créer un dépôt avec `email`, `items`, `cents`, `due` et `requestId`. |
+| POST /api/orders | Commerçant | Créer un dépôt avec `email`, `due`, `requestId` et `selection` ou les champs libres `items` et `cents`. `appointmentId` est facultatif. |
 | PATCH /api/orders/:id/status | Commerçant | Appliquer le prochain `status` numérique, de 0 à 3. |
+| POST /api/orders/:id/payment | Commerçant | Enregistrer un règlement, avec `method` égal à `cash` ou `card`. |
+| GET /api/appointments | Connecté | Lister les demandes du client ou les demandes de tous les clients pour le commerçant. |
+| POST /api/appointments | Client | Proposer une `date`, un `slot` (`morning` ou `afternoon`) et une description `note`. |
+| PATCH /api/appointments/:id | Connecté | Confirmer ou refuser côté commerçant, ou annuler côté client propriétaire. |
 
 Les routes authentifiées utilisent `Authorization: Bearer <jeton>`. Une réponse d’erreur JSON contient un champ `message`. Les codes principaux sont 400 (saisie incorrecte), 401 (session requise), 403 (rôle insuffisant), 404 (ressource introuvable) et 409 (conflit).
 

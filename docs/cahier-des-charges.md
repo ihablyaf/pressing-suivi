@@ -6,20 +6,23 @@
 
 Au comptoir d’un pressing, un dépôt correspond à un ensemble de vêtements, un prix et une date de retrait. Le client doit pouvoir retrouver ces informations et savoir quand ses vêtements sont prêts. Le commerçant doit pouvoir saisir un nouveau dépôt, retrouver la commande et en suivre l’avancement jusqu’à la remise des vêtements.
 
-La première version couvre un seul pressing. Le parcours commence par un compte client et se termine par la confirmation du retrait.
+L’application couvre un seul pressing. Le client peut consulter les tarifs avant de créer un compte ou de demander un créneau. Le commerçant reprend une demande confirmée à l’arrivée des vêtements et enregistre les opérations jusqu’au retrait.
 
 ## Utilisateurs et fonctions attendues
 
 | Écran | Utilisateur | Fonction à vérifier |
 | --- | --- | --- |
+| Accueil | Visiteur | Accéder à la connexion, à l’inscription et aux tarifs. Le logo revient à l’accueil dans chaque espace. |
 | Connexion et inscription | Client et commerçant | S’inscrire comme client, se connecter, afficher les erreurs et ouvrir l’espace correspondant au rôle. |
-| Tableau de bord | Commerçant | Afficher les dépôts en cours, les commandes prêtes et les retraits prévus aujourd’hui. |
-| Nouveau dépôt | Commerçant | Saisir l’e-mail du client, les vêtements, le prix et la date. Reprendre la saisie après fermeture. |
-| Commandes | Commerçant | Rechercher, filtrer et passer à l’étape suivante. |
+| Tarifs | Visiteur et client | Consulter les prix par vêtement. |
+| Tableau de bord | Commerçant | Consulter les commandes du jour, les demandes et le total à encaisser. |
+| Nouveau dépôt | Commerçant | Associer le client et, s’il y en a une, sa demande confirmée. Choisir des quantités au catalogue ou saisir un prix particulier. |
+| Commandes | Commerçant | Rechercher, filtrer, avancer le statut et enregistrer un règlement reçu. |
 | Mes commandes | Client | Retrouver ses dépôts et filtrer les commandes en cours ou retirées. |
-| Détail et suivi | Client | Consulter les vêtements, le prix, la date et les étapes déjà effectuées. |
+| Détail et suivi | Client | Consulter les articles, l’avancement et le règlement. |
+| Demandes de dépôt et rendez-vous | Client et commerçant | Proposer ou annuler un créneau, le confirmer ou le refuser, puis le lier à un dépôt. |
 
-Le prix est exprimé en euros. La date de retrait est indicative. Au comptoir, le commerçant associe le dépôt à un compte client existant grâce à son adresse e-mail. La commande progresse dans cet ordre : **Déposée → En traitement → Prête → Retirée**. Le paiement, les notifications et la gestion de plusieurs boutiques sont hors périmètre de cette version.
+Le prix est exprimé en euros. La date de retrait est indicative. Au comptoir, le commerçant associe le dépôt à un compte client existant grâce à son adresse e-mail. La commande progresse de **Déposée** à **Retirée**, en passant par **En traitement** et **Prête**. Le règlement se fait au comptoir et le commerçant l’enregistre dans l’application. Le paiement en ligne, les notifications et la gestion de plusieurs boutiques sont hors périmètre.
 
 ## Contraintes de réalisation
 
@@ -37,6 +40,8 @@ Le prix est exprimé en euros. La date de retrait est indicative. Au comptoir, l
 4. Le commerçant peut aller jusqu’à « Retirée ». Le détail affiche les étapes et leur date.
 5. Un formulaire est récupérable après fermeture de l’application. Un e-mail inconnu ou une erreur réseau déclenche un message visible.
 6. Une commande reste disponible après redémarrage du serveur.
+7. Un client peut proposer puis annuler un créneau. Le commerçant peut confirmer une demande et créer un seul dépôt associé.
+8. Le serveur calcule le total des lignes au catalogue. Le client peut vérifier ce détail et retrouver le règlement enregistré.
 
 ## Remise
 

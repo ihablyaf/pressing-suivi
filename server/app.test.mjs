@@ -132,3 +132,72 @@ test('base vide hors démonstration et persistance après redémarrage', async t
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('tarifs publics et calcul du total par le serveur', async t => {
+  const api = await setup(t);
+  const catalog = await api('/catalog');
+  assert.equal(catalog.status, 200);
+  assert.ok(catalog.data.some(item => item.id === 'chemise'));
+  const staff = (await login(api, 'camille')).data.token;
+  const selection = [{ id: 'chemise', quantity: 2 }, { id: 'manteau', quantity: 1 }];
+  const made = await createOrder(api, staff, { selection, cents: 1 });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.cents, 2400);
+  assert.deepEqual(made.data.lines.map(line => line.quantity), [2, 1]);
+  assert.equal((await createOrder(api, staff, { selection })).status, 200);
+  for (const bad of [[], [{ id: 'absent', quantity: 1 }], [{ id: 'chemise', quantity: 21 }], [selection[0], selection[0]]]) {
+    assert.equal((await createOrder(api, staff, { selection: bad })).status, 400);
+  }
+});
+
+test('demande de dépôt, validation par le commerçant et conversion unique en commande', async t => {
+  const api = await setup(t);
+  const staff = (await login(api, 'camille')).data.token;
+  const lina = (await login(api, 'lina')).data.token;
+  const adam = (await login(api, 'adam')).data.token;
+  const request = (token, body) => api('/appointments', { method: 'POST', token, body });
+  const input = { date: '2090-08-10', slot: 'morning', note: 'Deux chemises' };
+  assert.equal((await request(lina, { ...input, date: '2090-02-30' })).status, 400);
+  assert.equal((await request(staff, input)).status, 403);
+  const booking = await request(lina, input);
+  assert.equal(booking.status, 201);
+  assert.equal((await request(lina, input)).data.id, booking.data.id);
+  assert.equal((await api('/appointments', { token: adam })).data.length, 0);
+  const path = '/appointments/' + booking.data.id;
+  const update = (token, status) => api(path, { method: 'PATCH', token, body: { status } });
+  assert.equal((await update(adam, 'cancelled')).status, 404);
+  assert.equal((await update(lina, 'confirmed')).status, 403);
+  assert.equal((await createOrder(api, staff, { appointmentId: booking.data.id })).status, 409);
+  assert.equal((await update(staff, 'confirmed')).data.status, 'confirmed');
+  assert.equal((await createOrder(api, staff, { appointmentId: booking.data.id, email: 'adam@pressing.test' })).status, 409);
+  assert.equal((await createOrder(api, staff, { appointmentId: booking.data.id })).status, 400);
+  const linked = { appointmentId: booking.data.id, due: '2090-08-11' };
+  const order = await createOrder(api, staff, linked);
+  assert.equal(order.status, 201);
+  assert.equal((await createOrder(api, staff, linked)).data.id, order.data.id);
+  assert.equal((await createOrder(api, staff, { ...linked, requestId: 'test-depot-002' })).status, 409);
+  const [received] = (await api('/appointments', { token: lina })).data;
+  assert.equal(received.status, 'completed');
+  assert.equal(received.orderId, order.data.id);
+  const second = await request(lina, { ...input, slot: 'afternoon' });
+  const secondPath = '/appointments/' + second.data.id;
+  assert.equal((await api(secondPath, { method: 'PATCH', token: staff, body: { status: 'confirmed' } })).status, 200);
+  assert.equal((await api(secondPath, { method: 'PATCH', token: lina, body: { status: 'cancelled' } })).data.status, 'cancelled');
+});
+
+test('l’enregistrement d’un règlement est réservé au commerçant et ne se duplique pas', async t => {
+  const api = await setup(t);
+  const staff = (await login(api, 'camille')).data.token;
+  const client = (await login(api, 'lina')).data.token;
+  const order = (await createOrder(api, staff)).data;
+  const path = '/orders/' + order.id + '/payment';
+  const pay = (token, method) => api(path, { method: 'POST', token, body: { method } });
+  assert.equal((await pay(client, 'cash')).status, 403);
+  assert.equal((await pay(staff, 'inconnu')).status, 400);
+  const paid = await pay(staff, 'cash');
+  assert.equal(paid.status, 201);
+  assert.equal(paid.data.payment.method, 'cash');
+  assert.deepEqual((await pay(staff, 'cash')).data.payment, paid.data.payment);
+  assert.equal((await pay(staff, 'card')).status, 409);
+  assert.deepEqual((await api('/orders/' + order.id, { token: client })).data.payment, paid.data.payment);
+});

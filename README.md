@@ -1,6 +1,6 @@
 # Pressing Suivi
 
-Une application React Native en français pour suivre les vêtements déposés dans un pressing. Le commerçant enregistre le dépôt et fait avancer la commande. Le client retrouve les vêtements, le prix et la date de retrait depuis son compte.
+Une application React Native en français pour gérer un pressing. Le client consulte le catalogue, demande un créneau et suit ses vêtements. Le commerçant confirme les demandes, établit le prix, met à jour les commandes et enregistre les règlements reçus au comptoir.
 
 ## Démarrage rapide
 
@@ -11,7 +11,7 @@ npm ci
 npm run demo
 ```
 
-Ouvrir [localhost:4100](http://localhost:4100), puis choisir **Commerçant** ou **Client** dans la section de démonstration. Le même projet React Native tourne dans le navigateur et sur mobile. Pour la démo à deux, ouvrir une fenêtre privée pour le deuxième compte.
+Ouvrir [localhost:4100](http://localhost:4100), puis utiliser **Se connecter** avec l’un des comptes ci-dessous. Pour essayer le parcours à deux, ouvrir une fenêtre privée pour le deuxième compte.
 
 ### Sur Android ou iOS
 

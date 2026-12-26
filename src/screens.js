@@ -1,28 +1,26 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { request } from './api';
 import { useSession } from './store';
+import { LoadState, ResourcePage, useResource } from './resources';
+import { CatalogPicker, PaymentInfo } from './services';
 import { fullDate, localDate, money, priceInCents, stamp, statuses } from './format';
 import { Badge, Brand, Button, Empty, Field, FilterBar, Heading, Hero, Icon, IconTile, Message, OrderCard, Page, c, s } from './ui';
 
-export function AuthScreen() {
+export function AuthScreen({ route }) {
   const { signIn, notice } = useSession();
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(route.params?.mode === 'register' ? 'register' : 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
-  const [demo, setDemo] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { request('/health').then(data => setDemo(data.demo)).catch(() => {}); }, []);
 
-  async function submit(credentials = { name, email, password }, target = mode) {
+  async function submit() {
     setError('');
     setBusy(true);
-    try { await signIn(target, credentials); }
+    try { await signIn(mode, { name, email, password }); }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -48,66 +46,18 @@ export function AuthScreen() {
         setError('');
       }} />
     </View>
-    {demo && <View style={{ gap: 9 }}>
-      <Text style={s.section}>Comptes de démonstration</Text>
-      <Text style={s.muted}>Ouvrez l’un des deux espaces pour essayer le suivi.</Text>
-      <View style={s.row}>
-        <View style={{ flex: 1 }}><Button title="Commerçant" icon="storefront-outline" secondary disabled={busy}
-          onPress={() => submit({ email: 'camille@pressing.test', password: 'PressingDemo26!' }, 'login')} /></View>
-        <View style={{ flex: 1 }}><Button title="Client" icon="account-outline" secondary disabled={busy}
-          onPress={() => submit({ email: 'lina@pressing.test', password: 'PressingDemo26!' }, 'login')} /></View>
-      </View>
-    </View>}
-  </Page>;
-}
-
-function useResource(path) {
-  const { call } = useSession();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const revision = useRef(0);
-  const reload = useCallback(async () => {
-    const current = ++revision.current;
-    setLoading(true);
-    setError('');
-    try {
-      const result = await call(path);
-      if (revision.current === current) setData(result);
-    } catch (failure) {
-      if (revision.current === current) setError(failure.message);
-    } finally {
-      if (revision.current === current) setLoading(false);
-    }
-  }, [call, path]);
-  useFocusEffect(useCallback(() => {
-    reload();
-    return () => { revision.current++; };
-  }, [reload]));
-  return { data, error, loading, reload, setData };
-}
-
-function LoadState({ resource }) {
-  return <>
-    {resource.loading && !resource.data && <ActivityIndicator color={c.blue} accessibilityLabel="Chargement" />}
-    {resource.error ? <><Message error>{resource.error}</Message><Button title="Réessayer" onPress={resource.reload} secondary /></> : null}
-  </>;
-}
-
-function ResourcePage({ resource, children, detail = false, back }) {
-  const { signOut } = useSession();
-  return <Page tab={!detail} refreshing={resource.loading} refresh={resource.reload}>
-    <Brand action={back || signOut} actionIcon={back ? 'arrow-left' : 'logout'} actionLabel={back ? 'Retour' : 'Se déconnecter'} />
-    {children}
   </Page>;
 }
 
 export function DashboardScreen({ navigation }) {
   const { session } = useSession();
   const resource = useResource('/orders');
+  const appointments = useResource('/appointments');
   const orders = resource.data ?? [];
   const active = orders.filter(order => order.status < 3);
   const today = active.filter(order => order.due === localDate());
+  const pending = (appointments.data ?? []).filter(row => row.status === 'pending').length;
+  const unpaid = orders.filter(order => !order.payment).reduce((sum, order) => sum + order.cents, 0);
   const stats = [
     ['En cours', active.length, 'progress-clock', c.blueLight, c.blue, 'active'],
     ['Prêtes', active.filter(order => order.status === 2).length, 'check-circle-outline', '#DEF6E8', '#16694F', '2'],
@@ -138,17 +88,23 @@ export function DashboardScreen({ navigation }) {
           <OrderCard key={order.id} order={order} staff onPress={() => navigation.navigate('Commandes', { filter: 'today', query: order.reference })} />
         ) : <Empty title="Aucun retrait prévu" text="Les dépôts attendus aujourd’hui apparaîtront ici." icon="calendar-blank-outline" />}
       </View>
+      <View style={[s.card, { gap: 11 }]}>
+        <View style={s.spread}><Text style={s.section}>À traiter au comptoir</Text><Icon name="storefront-outline" color={c.blue} /></View>
+        <Button title={appointments.data ? 'Demandes à confirmer (' + pending + ')' : 'Demandes de dépôt'} icon="calendar-outline" secondary onPress={() => navigation.navigate('Demandes')} />
+        <Button title={'Reste à encaisser · ' + money(unpaid)} icon="cash-multiple" secondary onPress={() => navigation.navigate('Commandes', { filter: 'unpaid' })} />
+      </View>
     </>}
   </ResourcePage>;
 }
 
 const blankDraft = () => ({
-  email: '', items: '', price: '', due: localDate(),
+  email: '', items: '', price: '', due: localDate(), mode: 'catalog', selection: {}, appointment: null,
   requestId: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2),
 });
 
-export function DepositScreen({ navigation }) {
+export function DepositScreen({ navigation, route }) {
   const { session, call, signOut } = useSession();
+  const pricing = useResource('/catalog');
   const key = 'pressing.draft.' + session.user.id;
   const [draft, setDraft] = useState(null);
   const draftRef = useRef(null);
@@ -160,7 +116,8 @@ export function DepositScreen({ navigation }) {
   useEffect(() => {
     let current = true;
     AsyncStorage.getItem(key).then(value => {
-      const next = value ? { ...blankDraft(), ...JSON.parse(value) } : blankDraft();
+      const previous = value ? JSON.parse(value) : null;
+      const next = previous ? { ...blankDraft(), mode: 'manual', ...previous } : blankDraft();
       if (current) { draftRef.current = next; setDraft(next); }
     }).catch(() => {
       if (current) {
@@ -173,8 +130,7 @@ export function DepositScreen({ navigation }) {
     return () => { current = false; };
   }, [key]);
 
-  function change(field, value) {
-    const next = { ...draftRef.current, [field]: value };
+  function saveDraft(next) {
     draftRef.current = next;
     setDraft(next);
     setSaved(null);
@@ -184,10 +140,21 @@ export function DepositScreen({ navigation }) {
     });
   }
 
+  const change = (field, value) => saveDraft({ ...draftRef.current, [field]: value });
+
+  function linkAppointment(appointment) {
+    const current = draftRef.current;
+    saveDraft({ ...current, appointment, email: appointment.email, due: current.due < appointment.date ? appointment.date : current.due });
+    navigation.setParams({ appointment: undefined });
+  }
+
   async function submit() {
-    const { email, items, price, due, requestId } = draft;
+    const { email, items, price, due, requestId, mode, appointment } = draft;
     const cents = priceInCents(price);
-    if (!email.trim() || !items.trim() || !Number.isInteger(cents) || cents < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+    const selection = (pricing.data ?? []).filter(item => draft.selection[item.id] > 0)
+      .map(item => ({ id: item.id, quantity: draft.selection[item.id] }));
+    const validItems = mode === 'catalog' ? selection.length > 0 : items.trim() && Number.isInteger(cents) && cents > 0;
+    if (!email.trim() || !validItems || !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
       setError('Renseignez l’e-mail, les vêtements, le prix et la date au format AAAA-MM-JJ.');
       return;
     }
@@ -196,7 +163,10 @@ export function DepositScreen({ navigation }) {
     setBusy(true);
     try {
       await queue.current;
-      const order = await call('/orders', { method: 'POST', body: { email, items, cents, due, requestId } });
+      const order = await call('/orders', { method: 'POST', body: {
+        email, due, requestId, appointmentId: appointment?.id,
+        ...(mode === 'catalog' ? { selection } : { items, cents }),
+      } });
       const next = blankDraft();
       draftRef.current = next;
       setDraft(next);
@@ -209,6 +179,12 @@ export function DepositScreen({ navigation }) {
   return <Page tab>
     <Brand action={signOut} />
     <Heading title="Nouveau dépôt" subtitle="Associez les vêtements à un compte client." />
+    {draft && route.params?.appointment && <View style={[s.card, { gap: 9 }]}>
+      <Text style={s.section}>Demande de {route.params.appointment.email}</Text>
+      <Text style={s.muted}>{route.params.appointment.note}</Text>
+      <Button title="Associer cette demande" onPress={() => linkAppointment(route.params.appointment)} disabled={busy} />
+      <Button title="Garder le dépôt actuel" secondary disabled={busy} onPress={() => navigation.setParams({ appointment: undefined })} />
+    </View>}
     {storageError ? <Message error>{storageError}</Message> : null}
     {saved && <View style={[s.card, { gap: 10 }]}>
       <Text accessibilityLiveRegion="polite" style={s.section}>Dépôt {saved.reference} enregistré</Text>
@@ -216,12 +192,24 @@ export function DepositScreen({ navigation }) {
     </View>}
     {!draft ? <ActivityIndicator color={c.blue} /> : <View style={[s.card, { gap: 15 }]}>
       {error ? <Message error>{error}</Message> : null}
+      {draft.appointment && <View style={{ gap: 8 }}>
+        <Message>Demande associée · {draft.appointment.note}</Message>
+        <Button title="Dissocier la demande" secondary disabled={busy} onPress={() => change('appointment', null)} />
+      </View>}
       <Field label="E-mail du client" placeholder="client@exemple.fr" keyboardType="email-address" autoCapitalize="none" icon="account-outline"
-        value={draft.email} onChangeText={value => change('email', value)} maxLength={254} editable={!busy} />
-      <Field label="Vêtements déposés" placeholder="Ex. 2 chemises et un manteau" multiline value={draft.items}
-        onChangeText={value => change('items', value)} maxLength={300} editable={!busy} />
-      <Field label="Prix total (€)" placeholder="18,00" keyboardType="decimal-pad" value={draft.price}
-        onChangeText={value => change('price', value)} maxLength={8} editable={!busy} />
+        value={draft.email} onChangeText={value => change('email', value)} maxLength={254} editable={!busy && !draft.appointment} />
+      <Text style={s.section}>Vêtements et tarif</Text>
+      <FilterBar choices={[['catalog', 'Tarifs du pressing'], ['manual', 'Prix personnalisé']]} value={draft.mode} disabled={busy} onChange={mode => change('mode', mode)} />
+      {draft.mode === 'catalog' ? <>
+        <LoadState resource={pricing} />
+        {pricing.data && <CatalogPicker catalog={pricing.data} selection={draft.selection} disabled={busy}
+          onChange={(id, count) => change('selection', { ...draftRef.current.selection, [id]: count })} />}
+      </> : <>
+        <Field label="Vêtements déposés" placeholder="Ex. 2 chemises et un manteau" multiline value={draft.items}
+          onChangeText={value => change('items', value)} maxLength={300} editable={!busy} />
+        <Field label="Prix total (€)" placeholder="18,00" keyboardType="decimal-pad" value={draft.price}
+          onChangeText={value => change('price', value)} maxLength={8} editable={!busy} />
+      </>}
       <Field label="Retrait prévu (AAAA-MM-JJ)" value={draft.due} icon="calendar-outline"
         onChangeText={value => change('due', value)} maxLength={10} editable={!busy} />
       <Text style={s.small}>Le brouillon est enregistré sur cet appareil.</Text>
@@ -230,7 +218,7 @@ export function DepositScreen({ navigation }) {
   </Page>;
 }
 
-const filters = [['all', 'Toutes'], ['active', 'En cours'], ['today', 'Aujourd’hui'], ...statuses.map((stage, index) => [String(index), stage.label])];
+const filters = [['all', 'Toutes'], ['active', 'En cours'], ['today', 'Aujourd’hui'], ['unpaid', 'À régler'], ...statuses.map((stage, index) => [String(index), stage.label])];
 const nextAction = ['Démarrer le traitement', 'Marquer comme prête', 'Confirmer le retrait'];
 export function StaffOrdersScreen({ route, navigation }) {
   const { call } = useSession();
@@ -238,6 +226,7 @@ export function StaffOrdersScreen({ route, navigation }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
+  const [paymentOpen, setPaymentOpen] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -251,21 +240,30 @@ export function StaffOrdersScreen({ route, navigation }) {
 
   const orders = (resource.data || []).filter(order => {
     const matches = filter === 'all' || (filter === 'active' && order.status < 3)
-      || (filter === 'today' && order.due === localDate() && order.status < 3) || filter === String(order.status);
+      || (filter === 'today' && order.due === localDate() && order.status < 3)
+      || (filter === 'unpaid' && !order.payment) || filter === String(order.status);
     const text = [order.clientName, order.clientEmail, order.reference, order.items].join(' ').toLowerCase();
     return matches && text.includes(query.trim().toLowerCase());
   });
 
-  async function advance(order) {
+  async function updateOrder(order, path, options, success) {
     setBusy(order.id);
     setMessage('');
     setError('');
     try {
-      const updated = await call('/orders/' + order.id + '/status', { method: 'PATCH', body: { status: order.status + 1 } });
+      const updated = await call('/orders/' + order.id + path, options);
       resource.setData(current => current.map(item => item.id === updated.id ? updated : item));
-      setMessage(updated.reference + ' est maintenant « ' + statuses[updated.status].label + ' ».');
+      setMessage(updated.reference + ' ' + success(updated));
+      return true;
     } catch (failure) { setError(failure.message); }
     finally { setBusy(''); }
+  }
+  function advance(order) {
+    return updateOrder(order, '/status', { method: 'PATCH', body: { status: order.status + 1 } },
+      updated => 'est maintenant « ' + statuses[updated.status].label + ' ».');
+  }
+  async function recordPayment(order, method) {
+    if (await updateOrder(order, '/payment', { method: 'POST', body: { method } }, () => 'a été réglée au comptoir.')) setPaymentOpen('');
   }
 
   return <ResourcePage resource={resource}>
@@ -277,8 +275,15 @@ export function StaffOrdersScreen({ route, navigation }) {
     {message ? <Message>{message}</Message> : null}
     {resource.data && (orders.length ? <View style={{ gap: 10 }}>
       {orders.map(order => <OrderCard key={order.id} order={order} staff>
+        <PaymentInfo order={order} />
         {order.status < 3 && <Button title={nextAction[order.status]} onPress={() => advance(order)}
           secondary icon="arrow-right" busy={busy === order.id} disabled={Boolean(busy)} />}
+        {!order.payment && (paymentOpen === order.id ? <View style={{ gap: 8 }}>
+          <Text style={s.muted}>Indiquez le règlement déjà reçu de {money(order.cents)}.</Text>
+          <Button title="Enregistrer en espèces" onPress={() => recordPayment(order, 'cash')} disabled={Boolean(busy)} />
+          <Button title="Enregistrer par carte" onPress={() => recordPayment(order, 'card')} disabled={Boolean(busy)} />
+          <Button title="Fermer" secondary onPress={() => setPaymentOpen('')} disabled={Boolean(busy)} />
+        </View> : <Button title="Saisir le règlement" icon="cash" onPress={() => setPaymentOpen(order.id)} disabled={Boolean(busy)} />)}
       </OrderCard>)}
     </View> : <Empty title="Aucune commande" text="Modifiez les filtres ou créez un nouveau dépôt." icon="magnify" />)}
   </ResourcePage>;
@@ -293,6 +298,10 @@ export function ClientOrdersScreen({ navigation }) {
   const visible = filter === 'all' ? orders : orders.filter(order => filter === 'active' ? order.status < 3 : order.status === 3);
   return <ResourcePage resource={resource} detail>
     <Heading title="Mes commandes" subtitle={'Bonjour, ' + session.user.name.split(' ')[0] + '. Retrouvez vos dépôts ici.'} />
+    <View style={s.row}>
+      <View style={{ flex: 1 }}><Button title="Mes rendez-vous" icon="calendar-outline" secondary onPress={() => navigation.navigate('Mes rendez-vous')} /></View>
+      <View style={{ flex: 1 }}><Button title="Tarifs" icon="tag-outline" secondary onPress={() => navigation.navigate('Tarifs')} /></View>
+    </View>
     {ready.length > 0 && <Hero title={ready.length === 1 ? 'Une commande prête' : ready.length + ' commandes prêtes'}
       text="Vos vêtements sont disponibles au pressing." icon="check-circle-outline">
       <Button title={ready[0].reference} light icon="arrow-right" onPress={() => navigation.navigate('Détail et suivi', { id: ready[0].id })} />
@@ -319,9 +328,14 @@ export function DetailScreen({ route, navigation }) {
     {order && <>
       <View style={[s.card, { gap: 12 }]}>
         <View style={s.spread}><IconTile name="hanger" /><Badge status={order.status} /></View>
-        <Text style={s.section}>{order.items}</Text>
+        <Text style={s.section}>{order.lines.length ? 'Vêtements déposés' : order.items}</Text>
+        {order.lines.map(line => <View style={s.spread} key={line.id}>
+          <Text style={[s.muted, { flexShrink: 1 }]}>{line.quantity} × {line.label}</Text>
+          <Text style={s.body}>{money(line.unitCents * line.quantity)}</Text>
+        </View>)}
         <View style={s.spread}><Text style={s.muted}>Prix total</Text><Text style={[s.body, s.bold]}>{money(order.cents)}</Text></View>
         <View style={s.spread}><Text style={s.muted}>Retrait prévu</Text><Text style={[s.body, s.bold, { flexShrink: 1, textAlign: 'right' }]}>{fullDate(order.due)}</Text></View>
+        <PaymentInfo order={order} />
       </View>
       <View style={[s.card, { gap: 14 }]}>
         <Text style={s.section}>Avancement</Text>

@@ -7,12 +7,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AuthScreen, ClientOrdersScreen, DashboardScreen, DepositScreen, DetailScreen, StaffOrdersScreen } from './src/screens';
 import { SessionProvider, useSession } from './src/store';
+import { AppointmentsScreen, CatalogScreen, PublicHomeScreen } from './src/services';
 import { Icon, c } from './src/ui';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg, text: c.ink, primary: c.blue, border: c.border } };
-const tabIcons = { Accueil: 'view-dashboard-outline', 'Nouveau dépôt': 'plus-box-outline', Commandes: 'clipboard-text-outline' };
+const tabIcons = { Accueil: 'view-dashboard-outline', 'Nouveau dépôt': 'plus-box-outline', Commandes: 'clipboard-text-outline', Demandes: 'calendar-outline' };
 
 function StaffTabs() {
   return <Tabs.Navigator screenOptions={({ route }) => ({
@@ -26,6 +27,7 @@ function StaffTabs() {
     <Tabs.Screen name="Accueil" component={DashboardScreen} />
     <Tabs.Screen name="Nouveau dépôt" component={DepositScreen} />
     <Tabs.Screen name="Commandes" component={StaffOrdersScreen} />
+    <Tabs.Screen name="Demandes" component={AppointmentsScreen} />
   </Tabs.Navigator>;
 }
 
@@ -34,11 +36,17 @@ function Routes() {
   if (booting) return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}><ActivityIndicator color={c.blue} /></View>;
   return <NavigationContainer theme={theme}>
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {!session ? <Stack.Screen name="Connexion" component={AuthScreen} /> : session.user.role === 'staff'
+      {!session ? <>
+        <Stack.Screen name="Accueil" component={PublicHomeScreen} />
+        <Stack.Screen name="Connexion" component={AuthScreen} />
+        <Stack.Screen name="Tarifs" component={CatalogScreen} navigationKey="public" />
+      </> : session.user.role === 'staff'
         ? <Stack.Screen name="Espace commerçant" component={StaffTabs} />
         : <>
           <Stack.Screen name="Mes commandes" component={ClientOrdersScreen} />
           <Stack.Screen name="Détail et suivi" component={DetailScreen} />
+          <Stack.Screen name="Mes rendez-vous" component={AppointmentsScreen} />
+          <Stack.Screen name="Tarifs" component={CatalogScreen} navigationKey="client" />
         </>}
     </Stack.Navigator>
   </NavigationContainer>;

@@ -10,16 +10,24 @@
 
 Quand le statut passe à **Prête**, les vêtements sont disponibles. Le commerçant marque la commande **Retirée** après les avoir remis. Le filtre **Retirées** permet de retrouver les anciens dépôts.
 
+## Consulter les tarifs et demander un rendez-vous
+
+Depuis l’accueil, choisissez **Voir les tarifs** pour consulter les prix par vêtement. Une fois connecté, ouvrez **Mes rendez-vous**, puis **Demander un créneau**. Indiquez une date, une préférence matin ou après-midi et les vêtements prévus. Actualisez la liste pour vérifier la réponse du pressing. Vous pouvez annuler la demande avant que le dépôt soit enregistré.
+
 ## Enregistrer un dépôt au comptoir
 
 1. Connectez-vous avec le compte commerçant.
 2. Ouvrez **Nouveau dépôt** et saisissez l’e-mail utilisé par le client pour s’inscrire.
-3. Décrivez les vêtements, saisissez le prix et la date de retrait au format AAAA-MM-JJ. Exemple : 18,00 et 2027-03-15.
+3. Choisissez les vêtements dans **Tarifs du pressing**, puis ajustez les quantités. Pour un cas particulier, utilisez **Prix personnalisé**. Saisissez la date de retrait au format AAAA-MM-JJ.
 4. Appuyez sur **Enregistrer le dépôt**. La confirmation affiche une référence comme PS-0005.
 5. Dans **Commandes**, retrouvez le dépôt par référence, nom ou e-mail.
 6. Utilisez le bouton de la commande au fur et à mesure du traitement. Après remise au client, appuyez sur **Confirmer le retrait**.
 
 Vous pouvez quitter le formulaire et reprendre le brouillon sur le même appareil. Le numéro de référence confirme que le dépôt est enregistré sur le serveur.
+
+Si le client a demandé un créneau, ouvrez l’onglet **Demandes**, puis confirmez ou refusez sa demande. À l’arrivée des vêtements, choisissez **Préparer le dépôt**, puis **Associer cette demande** et complétez la saisie.
+
+Après réception du règlement, ouvrez la commande et choisissez **Saisir le règlement**. Indiquez espèces ou carte selon le moyen utilisé au comptoir. Le détail du dépôt affiche ensuite la date et le moyen de règlement au client.
 
 ## En cas de problème
 
