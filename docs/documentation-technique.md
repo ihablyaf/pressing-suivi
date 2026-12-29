@@ -28,6 +28,14 @@ Dans PowerShell, définir `$env:STAFF_EMAIL` et `$env:STAFF_PASSWORD` avant le p
 5. Les tarifs sont définis dans `server/catalog.mjs`. Les quantités sont validées et le prix est recalculé côté serveur. Les lignes de prix sont enregistrées avec la commande. Si elle provient d’un rendez-vous confirmé, les écritures du dépôt et du rendez-vous font partie de la même transaction.
 6. Les rendez-vous, les lignes de commande et les règlements utilisent des tables supplémentaires. Les commandes de la première version restent lisibles après l’ouverture de leur base.
 
+### Modèles 3D, disponibilité et suivi
+
+- Les maillages dans `src/garments/mesh.mjs` comportent des triangles, des normales et des couleurs. La vue Expo GL les affiche avec deux angles de rotation. `node scripts/export-garments.mjs` produit les fichiers GLB à partir de la même géométrie.
+- Le propriétaire modifie les tarifs et leur visibilité dans `catalog_options`. Une nouvelle commande est recalculée côté serveur. Une commande déjà créée garde ses prix unitaires et une répétition avec la même clé renvoie ce dépôt.
+- La capacité quotidienne est définie par demi-journée. Les rendez-vous confirmés ou convertis occupent une place. La confirmation vérifie la capacité dans la même requête SQLite que le changement de statut.
+- SQLite crée les notifications au moment de l’écriture du dépôt, du changement de statut, de la réponse et du règlement. Elles sont privées et consultables dans l’application. Les anciens événements ne sont pas importés.
+- Le bilan agrège les règlements enregistrés selon leur date et les dépôts selon leur date de création, en UTC. Le reste à encaisser est indépendant de la période.
+
 ### Stockage
 
 | Donnée | Emplacement |
@@ -44,6 +52,7 @@ La session expire après sept jours ou à la déconnexion quand le serveur est j
 | --- | --- | --- |
 | GET /api/health | Public | Vérifier la disponibilité du serveur et le mode démo. |
 | GET /api/catalog | Public | Obtenir le catalogue et les prix unitaires en centimes. |
+| POST /api/estimates | Public | Calculer un total indicatif à partir de `selection`. |
 | POST /api/auth/register | Public | Créer un compte client. |
 | POST /api/auth/login | Public | Vérifier le compte et ouvrir une session. |
 | GET /api/me | Connecté | Restituer le profil de la session. |
@@ -56,6 +65,14 @@ La session expire après sept jours ou à la déconnexion quand le serveur est j
 | GET /api/appointments | Connecté | Lister les demandes du client ou les demandes de tous les clients pour le commerçant. |
 | POST /api/appointments | Client | Proposer une `date`, un `slot` (`morning` ou `afternoon`) et une description `note`. |
 | PATCH /api/appointments/:id | Connecté | Confirmer ou refuser côté commerçant, ou annuler côté client propriétaire. |
+| GET /api/availability?date=AAAA-MM-JJ | Connecté | Afficher les places restantes par créneau. |
+| GET /api/notifications | Client | Obtenir les derniers événements du compte et le nombre de non lus. |
+| POST /api/notifications/read | Client | Marquer comme lus ses événements jusqu’à l’identifiant `through`. |
+| GET /api/operations/report?days=7 | Propriétaire | Consulter le bilan sur 7, 30 ou 90 jours. |
+| GET /api/operations/catalog | Propriétaire | Voir les articles, y compris ceux masqués. |
+| PATCH /api/operations/catalog/:id | Propriétaire | Modifier `cents` et `active`. |
+| GET /api/operations/capacity | Propriétaire | Lire les limites des créneaux. |
+| PATCH /api/operations/capacity | Propriétaire | Modifier `morning` et `afternoon` de 0 à 30. |
 
 Les routes authentifiées utilisent `Authorization: Bearer <jeton>`. Une réponse d’erreur JSON contient un champ `message`. Les codes principaux sont 400 (saisie incorrecte), 401 (session requise), 403 (rôle insuffisant), 404 (ressource introuvable) et 409 (conflit).
 

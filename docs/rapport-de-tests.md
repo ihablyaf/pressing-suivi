@@ -2,13 +2,13 @@
 
 ## Bilan
 
-Les tests d’intégration du serveur passent. La nouvelle version a été vérifiée entre deux sessions distinctes de Microsoft Edge, avec un écran client de 360 px et un écran commerçant de 1 360 px. Le parcours couvre la demande de créneau, le total calculé, le brouillon, le dépôt et le règlement. Le parcours du dépôt au retrait et le suivi sur émulateur Android avaient été vérifiés sur la première version.
+Les tests d’intégration du serveur passent. La version avec catalogue 3D et pilotage a été vérifiée dans deux sessions Microsoft Edge à une largeur de 390 px. Le parcours va de la rotation du vêtement à la notification client et au bilan propriétaire.
 
 | Environnement | Vérification | Résultat |
 | --- | --- | --- |
-| Node.js 26.13, SQLite | `npm test` | 10 résultats au vert, dont 2 sous-tests de persistance. |
-| Microsoft Edge via Playwright | Interface Web compilée, deux sessions séparées | Accueil, rendez-vous, brouillon, commande et règlement réussis, sans débordement horizontal sur le client. |
-| Android, émulateur API 37 avec Expo Go | Application React Native et API locale | Connexion client, liste, détail et déconnexion réussis en première version. |
+| Node.js 26.13, SQLite | `npm test` | 13 résultats au vert, dont 2 sous-tests de persistance. |
+| Microsoft Edge via Playwright | Interface Web compilée, deux sessions séparées | Rotation WebGL, estimation, capacité, dépôt, règlement, bilan et notifications vérifiés. |
+| Android, émulateur API 37 avec Expo Go | Catalogue 3D dans l’application React Native | La chemise s’affiche et change d’orientation après activation du bouton de rotation. |
 | iOS | Exécution sur appareil ou simulateur | À vérifier lors d’une recette sur un appareil iOS. |
 
 ## Cas vérifiés
@@ -25,14 +25,18 @@ Les tests d’intégration du serveur passent. La nouvelle version a été véri
 | Catalogue | Le prix est vérifié par le serveur. Une quantité incorrecte ou un article inconnu sont refusés. | Conforme dans les tests API. La démo calcule 19,50 € pour une chemise et un manteau. |
 | Rendez-vous | Le commerçant confirme la demande, puis crée un seul dépôt lié. Le client propriétaire peut annuler avant le dépôt. | Conforme dans les tests API. Le parcours demande, confirmation et création du dépôt a aussi été vérifié dans le navigateur. |
 | Règlement | Seul le commerçant enregistre le règlement. Une nouvelle tentative ne crée pas de doublon. Le client retrouve l’information. | Conforme dans les tests API et dans le navigateur. |
+| Mise à jour du catalogue | Un nouveau prix s’affiche dans les estimations. Les dépôts déjà enregistrés gardent le prix précédent. | Conforme dans les tests API et dans le navigateur. |
+| Capacité et confidentialité | Un créneau saturé refuse la confirmation. Chaque client ne peut lire et marquer que ses notifications. | Conforme dans les tests API. La fermeture d’un créneau et le marquage d’une notification ont été vérifiés dans le navigateur. |
+| Bilan | Le règlement est compté sur la période choisie. L’accès client est refusé. | Conforme dans les tests API et dans le navigateur. |
+| Modèles 3D | Les sept fichiers GLB correspondent aux maillages source. La rotation change la vue du vêtement. | Structure des exports vérifiée. Rotation vérifiée dans Microsoft Edge et sur émulateur Android. |
 
 ## Rejouer le parcours
 
 1. Lancer `npm test`, puis `npm run demo`.
 2. Utiliser les comptes du README pour se connecter dans deux fenêtres séparées. Vérifier le retour à l’accueil avec le logo.
-3. Demander un rendez-vous côté client et le confirmer côté commerçant. Préparer le dépôt et l’associer à la demande.
-4. Sélectionner une chemise et un manteau. Recharger, vérifier le brouillon et le total, puis enregistrer.
-5. Saisir un règlement reçu au comptoir. Actualiser les rendez-vous côté client et ouvrir la commande associée pour vérifier le règlement.
+3. Ouvrir un vêtement en 3D, le faire tourner et demander une estimation.
+4. Modifier un tarif et fermer un créneau côté propriétaire. Confirmer un autre rendez-vous et créer le dépôt associé.
+5. Enregistrer le règlement, ouvrir le bilan et vérifier les nouvelles notifications du compte client.
 6. Sur un appareil mobile avec Expo Go, rejouer la connexion, l’ouverture d’une commande et la déconnexion.
 
 La démo utilise des données fictives. La vérification de l’interface mobile a été faite sur un émulateur Android. Les essais sur téléphones physiques restent à effectuer.

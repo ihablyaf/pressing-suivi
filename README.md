@@ -1,6 +1,6 @@
 # Pressing Suivi
 
-Une application React Native en français pour gérer un pressing. Le client consulte le catalogue, demande un créneau et suit ses vêtements. Le commerçant confirme les demandes, établit le prix, met à jour les commandes et enregistre les règlements reçus au comptoir.
+Une application React Native en français pour gérer un pressing. Le client explore les vêtements en 3D, estime le prix d’un dépôt, choisit un créneau et reçoit les notifications de suivi. Le propriétaire gère les tarifs et la capacité, traite les dépôts et consulte son bilan.
 
 ## Démarrage rapide
 
@@ -25,6 +25,10 @@ Dans un terminal, lancer `npm run demo:api`. Dans un autre, lancer `npm start`, 
 | Client | lina@pressing.test | PressingDemo26! |
 
 Ces comptes et les premiers dépôts sont fictifs. La démo utilise `data/demo.sqlite`. Pour démarrer avec une base vide, suivre le guide technique.
+
+## Modèles 3D
+
+Les [sept fichiers GLB](models/) sont utilisables dans Blender et dans les visionneuses glTF. L’application affiche les mêmes maillages dans le catalogue. La commande `node scripts/export-garments.mjs` régénère les fichiers depuis [leur source](src/garments/mesh.mjs).
 
 ## Livrables
 

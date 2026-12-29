@@ -6,28 +6,27 @@ import { Brand, Button, Message, Page, c } from './ui';
 
 export function useResource(path) {
   const { call } = useSession();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState({ path: null, data: null, error: '', loading: false });
   const revision = useRef(0);
   const reload = useCallback(async () => {
+    if (!path) return;
     const current = ++revision.current;
-    setLoading(true);
-    setError('');
+    setState(previous => ({ path, data: previous.path === path ? previous.data : null, error: '', loading: true }));
     try {
       const result = await call(path);
-      if (revision.current === current) setData(result);
+      if (revision.current === current) setState({ path, data: result, error: '', loading: false });
     } catch (failure) {
-      if (revision.current === current) setError(failure.message);
-    } finally {
-      if (revision.current === current) setLoading(false);
+      if (revision.current === current) setState(previous => ({ ...previous, error: failure.message, loading: false }));
     }
   }, [call, path]);
   useFocusEffect(useCallback(() => {
     reload();
     return () => { revision.current++; };
   }, [reload]));
-  return { data, error, loading, reload, setData };
+  const setData = update => setState(previous => previous.path === path
+    ? { ...previous, data: typeof update === 'function' ? update(previous.data) : update }
+    : previous);
+  return state.path === path ? { ...state, reload, setData } : { data: null, error: '', loading: Boolean(path), reload, setData };
 }
 
 export function LoadState({ resource }) {

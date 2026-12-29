@@ -201,3 +201,71 @@ test('l’enregistrement d’un règlement est réservé au commerçant et ne se
   assert.equal((await pay(staff, 'card')).status, 409);
   assert.deepEqual((await api('/orders/' + order.id, { token: client })).data.payment, paid.data.payment);
 });
+
+test('le propriétaire modifie le catalogue sans modifier un dépôt existant', async t => {
+  const api = await setup(t);
+  const staff = (await login(api, 'camille')).data.token;
+  const client = (await login(api, 'lina')).data.token;
+  const selection = [{ id: 'chemise', quantity: 2 }];
+  const catalogPath = '/operations/catalog/chemise';
+  assert.equal((await api('/operations/catalog', { token: client })).status, 403);
+  const original = await createOrder(api, staff, { selection, expectedCents: 900 });
+  assert.equal(original.status, 201);
+  const patch = (cents, active) => api(catalogPath, { method: 'PATCH', token: staff, body: { cents, active } });
+  assert.equal((await patch(0, true)).status, 400);
+  assert.equal((await patch(600, true)).status, 200);
+  const estimate = body => api('/estimates', { method: 'POST', body: { selection: body } });
+  assert.equal((await estimate(selection)).data.cents, 1200);
+  assert.equal((await createOrder(api, staff, { selection, expectedCents: 900, requestId: 'nouveau-prix-001' })).status, 409);
+  assert.equal((await patch(600, false)).status, 200);
+  assert.equal((await estimate(selection)).status, 400);
+  assert.equal((await createOrder(api, staff, { selection, expectedCents: 900 })).data.cents, 900);
+  assert.equal((await api('/orders/' + original.data.id, { token: client })).data.lines[0].unitCents, 450);
+});
+
+test('la capacité limite les confirmations et se libère après annulation', async t => {
+  const api = await setup(t);
+  const staff = (await login(api, 'camille')).data.token;
+  const lina = (await login(api, 'lina')).data.token;
+  const adam = (await login(api, 'adam')).data.token;
+  const date = '2090-09-10';
+  const capacity = body => api('/operations/capacity', { method: 'PATCH', token: staff, body });
+  assert.equal((await capacity({ morning: -1, afternoon: 3 })).status, 400);
+  assert.equal((await capacity({ morning: 1, afternoon: 0 })).status, 200);
+  const book = (token, slot) => api('/appointments', { method: 'POST', token, body: { date, slot, note: 'Un pantalon' } });
+  assert.equal((await book(lina, 'afternoon')).status, 409);
+  const first = (await book(lina, 'morning')).data;
+  const second = (await book(adam, 'morning')).data;
+  const update = (id, status, token) => api('/appointments/' + id, { method: 'PATCH', token, body: { status } });
+  assert.equal((await update(first.id, 'confirmed', staff)).status, 200);
+  assert.equal((await update(second.id, 'confirmed', staff)).status, 409);
+  const availability = async () => (await api('/availability?date=' + date, { token: lina })).data.find(period => period.slot === 'morning').remaining;
+  assert.equal(await availability(), 0);
+  assert.equal((await update(first.id, 'cancelled', lina)).status, 200);
+  assert.equal(await availability(), 1);
+  assert.equal((await update(second.id, 'confirmed', staff)).status, 200);
+});
+
+test('notifications privées et bilan calculé à partir des règlements', async t => {
+  const api = await setup(t);
+  const staff = (await login(api, 'camille')).data.token;
+  const client = (await login(api, 'lina')).data.token;
+  const other = (await login(api, 'adam')).data.token;
+  assert.equal((await api('/operations/report', { token: client })).status, 403);
+  const order = (await createOrder(api, staff, { selection: [{ id: 'pantalon', quantity: 2 }] })).data;
+  assert.equal((await changeStatus(api, staff, order.id, 1)).status, 200);
+  assert.equal((await api('/orders/' + order.id + '/payment', { method: 'POST', token: staff, body: { method: 'card' } })).status, 201);
+  const feed = async token => (await api('/notifications', { token })).data;
+  const events = await feed(client);
+  assert.deepEqual(events.entries.map(event => event.kind), ['payment', 'order_1', 'order_created']);
+  assert.equal(events.unread, 3);
+  assert.equal((await feed(other)).unread, 0);
+  assert.equal((await api('/notifications/read', { method: 'POST', token: other, body: { through: events.entries[0].id } })).status, 204);
+  assert.equal((await feed(client)).unread, 3);
+  assert.equal((await api('/notifications/read', { method: 'POST', token: client, body: { through: events.entries[0].id } })).status, 204);
+  assert.equal((await feed(client)).unread, 0);
+  const report = await api('/operations/report?days=7', { token: staff });
+  assert.equal(report.status, 200);
+  assert.deepEqual(report.data.revenue, [{ method: 'card', count: 1, cents: 1400 }]);
+  assert.deepEqual(report.data.volume, [{ label: 'Pantalon', quantity: 2 }]);
+});

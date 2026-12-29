@@ -8,12 +8,12 @@ export const catalog = [
   { id: 'doudoune', label: 'Doudoune', group: 'Vestes et manteaux', cents: 2400, icon: 'hanger' },
 ];
 
-export function priceLines(selection) {
-  if (!Array.isArray(selection) || selection.length < 1 || selection.length > catalog.length) return null;
+export function priceLines(selection, available = catalog) {
+  if (!Array.isArray(selection) || selection.length < 1 || selection.length > available.length) return null;
   const ids = new Set();
   const lines = [];
   for (const entry of selection) {
-    const item = catalog.find(row => row.id === entry?.id);
+    const item = available.find(row => row.id === entry?.id);
     if (!item || ids.has(item.id) || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 20) return null;
     ids.add(item.id);
     lines.push({ id: item.id, label: item.label, unitCents: item.cents, quantity: entry.quantity });
@@ -23,4 +23,9 @@ export function priceLines(selection) {
     cents: lines.reduce((sum, row) => sum + row.unitCents * row.quantity, 0),
     items: lines.map(row => row.quantity + ' × ' + row.label).join(' · '),
   };
+}
+
+export function sameSelection(selection, lines) {
+  return Array.isArray(selection) && selection.length === lines.length &&
+    lines.every(line => selection.some(entry => entry?.id === line.id && entry.quantity === line.quantity));
 }

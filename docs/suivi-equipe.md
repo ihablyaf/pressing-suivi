@@ -4,16 +4,16 @@
 
 | Lot | Partie à prendre en charge | Vérification à montrer |
 | --- | --- | --- |
-| A | Accueil, authentification et navigation | Le logo ramène à l’accueil de chaque espace et chaque compte accède aux bons écrans. |
-| B | Catalogue, quantités et brouillon | Le total suit les quantités. Le brouillon reprend une demande et les articles choisis. |
-| C | Rendez-vous client et commerçant | Une demande passe de la proposition à la confirmation, puis au dépôt associé. |
-| D | Tableau de bord et atelier | Les compteurs, les filtres et les changements de statut reflètent les commandes. |
-| E | Règlements et suivi client | Un règlement saisi au comptoir apparaît dans le détail avec les articles et les étapes. |
-| F | API, base et recette | Les droits, le calcul, la persistance et le rejeu sont testés. |
+| 1 | **Modèles 3D et catalogue**. Géométrie, export GLB, éclairage et rotation tactile. | Ouvrir deux modèles, tourner chacun, puis retrouver le même vêtement dans le fichier GLB. |
+| 2 | **Estimation client**. Quantités, total calculé par l’API et passage au rendez-vous. | Modifier deux quantités, vérifier le prix et retrouver la sélection dans la demande. |
+| 3 | **Rendez-vous et capacité**. Places visibles, confirmation, annulation et conversion en dépôt. | Confirmer le dernier créneau, constater le refus d’un dépassement et libérer une place par annulation. |
+| 4 | **Suivi et notifications client**. Référence, avancement, notification et état lu. | Faire avancer un dépôt côté propriétaire et retrouver les événements dans le compte concerné. |
+| 5 | **Tarifs propriétaire et atelier**. Modifier ou masquer un article, conserver le prix des anciens dépôts et saisir un règlement. | Modifier un prix, vérifier le nouveau total et ouvrir un ancien dépôt pour comparer. |
+| 6 | **Bilan et intégration**. Encaissements, volume par article, filtres de période et recette de l’API. | Enregistrer un règlement et le retrouver dans le bilan. Vérifier que l’accès client est refusé. |
 
-À cinq, regrouper B et D. À quatre, regrouper aussi C et E. Le responsable d’équipe est désigné par les étudiants. Tenir la fiche à partir des commits et des pull requests de chacun.
+Le responsable d’équipe est désigné par les étudiants. Tenir la fiche à partir des commits et des pull requests de chacun. Le sujet prévoit quatre à cinq étudiants. Une équipe de six doit faire valider sa taille par l’enseignant.
 
-Les six tâches de recette sont disponibles dans [GitHub Issues](https://github.com/ihablyaf/pressing-suivi/issues). Chaque membre peut prendre un lot, puis participer à la relecture et à la démonstration collective.
+Utiliser [GitHub Issues](https://github.com/ihablyaf/pressing-suivi/issues) pour le suivi des six lots. Chaque membre valide son parcours, puis participe à la relecture et à la démonstration collective.
 
 ## Fiche des contributions
 

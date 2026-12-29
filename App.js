@@ -8,12 +8,14 @@ import { StatusBar } from 'expo-status-bar';
 import { AuthScreen, ClientOrdersScreen, DashboardScreen, DepositScreen, DetailScreen, StaffOrdersScreen } from './src/screens';
 import { SessionProvider, useSession } from './src/store';
 import { AppointmentsScreen, CatalogScreen, PublicHomeScreen } from './src/services';
+import { EstimateScreen, GarmentScreen } from './src/catalogue';
+import { NotificationsScreen, OperationsScreen } from './src/operations';
 import { Icon, c } from './src/ui';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg, text: c.ink, primary: c.blue, border: c.border } };
-const tabIcons = { Accueil: 'view-dashboard-outline', 'Nouveau dépôt': 'plus-box-outline', Commandes: 'clipboard-text-outline', Demandes: 'calendar-outline' };
+const tabIcons = { Accueil: 'view-dashboard-outline', 'Nouveau dépôt': 'plus-box-outline', Commandes: 'clipboard-text-outline', Demandes: 'calendar-outline', Pilotage: 'chart-box-outline' };
 
 function StaffTabs() {
   return <Tabs.Navigator screenOptions={({ route }) => ({
@@ -25,9 +27,10 @@ function StaffTabs() {
     tabBarIcon: ({ color, size }) => <Icon name={tabIcons[route.name]} color={color} size={size} />,
   })}>
     <Tabs.Screen name="Accueil" component={DashboardScreen} />
-    <Tabs.Screen name="Nouveau dépôt" component={DepositScreen} />
+    <Tabs.Screen name="Nouveau dépôt" component={DepositScreen} options={{ tabBarLabel: 'Dépôt' }} />
     <Tabs.Screen name="Commandes" component={StaffOrdersScreen} />
     <Tabs.Screen name="Demandes" component={AppointmentsScreen} />
+    <Tabs.Screen name="Pilotage" component={OperationsScreen} />
   </Tabs.Navigator>;
 }
 
@@ -40,6 +43,8 @@ function Routes() {
         <Stack.Screen name="Accueil" component={PublicHomeScreen} />
         <Stack.Screen name="Connexion" component={AuthScreen} />
         <Stack.Screen name="Tarifs" component={CatalogScreen} navigationKey="public" />
+        <Stack.Screen name="Vêtement 3D" component={GarmentScreen} navigationKey="public" />
+        <Stack.Screen name="Estimation" component={EstimateScreen} navigationKey="public" />
       </> : session.user.role === 'staff'
         ? <Stack.Screen name="Espace commerçant" component={StaffTabs} />
         : <>
@@ -47,6 +52,9 @@ function Routes() {
           <Stack.Screen name="Détail et suivi" component={DetailScreen} />
           <Stack.Screen name="Mes rendez-vous" component={AppointmentsScreen} />
           <Stack.Screen name="Tarifs" component={CatalogScreen} navigationKey="client" />
+          <Stack.Screen name="Vêtement 3D" component={GarmentScreen} navigationKey="client" />
+          <Stack.Screen name="Estimation" component={EstimateScreen} navigationKey="client" />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
         </>}
     </Stack.Navigator>
   </NavigationContainer>;

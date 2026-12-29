@@ -92,6 +92,7 @@ export function DashboardScreen({ navigation }) {
         <View style={s.spread}><Text style={s.section}>À traiter au comptoir</Text><Icon name="storefront-outline" color={c.blue} /></View>
         <Button title={appointments.data ? 'Demandes à confirmer (' + pending + ')' : 'Demandes de dépôt'} icon="calendar-outline" secondary onPress={() => navigation.navigate('Demandes')} />
         <Button title={'Reste à encaisser · ' + money(unpaid)} icon="cash-multiple" secondary onPress={() => navigation.navigate('Commandes', { filter: 'unpaid' })} />
+        <Button title="Ouvrir le bilan" icon="chart-box-outline" secondary onPress={() => navigation.navigate('Pilotage')} />
       </View>
     </>}
   </ResourcePage>;
@@ -153,7 +154,7 @@ export function DepositScreen({ navigation, route }) {
     const cents = priceInCents(price);
     const selection = (pricing.data ?? []).filter(item => draft.selection[item.id] > 0)
       .map(item => ({ id: item.id, quantity: draft.selection[item.id] }));
-    const validItems = mode === 'catalog' ? selection.length > 0 : items.trim() && Number.isInteger(cents) && cents > 0;
+    const validItems = mode === 'catalog' ? selection.length > 0 && !hasUnavailable : items.trim() && Number.isInteger(cents) && cents > 0;
     if (!email.trim() || !validItems || !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
       setError('Renseignez l’e-mail, les vêtements, le prix et la date au format AAAA-MM-JJ.');
       return;
@@ -163,18 +164,25 @@ export function DepositScreen({ navigation, route }) {
     setBusy(true);
     try {
       await queue.current;
+      const expectedCents = (pricing.data ?? []).reduce((sum, item) => sum + item.cents * (draft.selection[item.id] || 0), 0);
       const order = await call('/orders', { method: 'POST', body: {
         email, due, requestId, appointmentId: appointment?.id,
-        ...(mode === 'catalog' ? { selection } : { items, cents }),
+        ...(mode === 'catalog' ? { selection, expectedCents } : { items, cents }),
       } });
       const next = blankDraft();
       draftRef.current = next;
       setDraft(next);
       setSaved(order);
       await AsyncStorage.removeItem(key).catch(() => setStorageError('Le dépôt est enregistré. Le brouillon local n’a pas pu être effacé.'));
-    } catch (failure) { setError(failure.message); }
+    } catch (failure) {
+      setError(failure.message);
+      if (mode === 'catalog' && (failure.status === 400 || failure.status === 409)) pricing.reload();
+    }
     finally { setBusy(false); }
   }
+
+  const hasUnavailable = Boolean(draft && pricing.data && Object.entries(draft.selection)
+    .some(([id, quantity]) => quantity > 0 && !pricing.data.some(item => item.id === id)));
 
   return <Page tab>
     <Brand action={signOut} />
@@ -202,6 +210,12 @@ export function DepositScreen({ navigation, route }) {
       <FilterBar choices={[['catalog', 'Tarifs du pressing'], ['manual', 'Prix personnalisé']]} value={draft.mode} disabled={busy} onChange={mode => change('mode', mode)} />
       {draft.mode === 'catalog' ? <>
         <LoadState resource={pricing} />
+        {hasUnavailable && <>
+          <Message error>Des articles du brouillon sont indisponibles. Retirez-les ou passez au prix personnalisé.</Message>
+          <Button title="Retirer les articles indisponibles" secondary disabled={busy} onPress={() => change('selection', Object.fromEntries(
+            pricing.data.map(item => [item.id, draft.selection[item.id] || 0]),
+          ))} />
+        </>}
         {pricing.data && <CatalogPicker catalog={pricing.data} selection={draft.selection} disabled={busy}
           onChange={(id, count) => change('selection', { ...draftRef.current.selection, [id]: count })} />}
       </> : <>
@@ -213,7 +227,7 @@ export function DepositScreen({ navigation, route }) {
       <Field label="Retrait prévu (AAAA-MM-JJ)" value={draft.due} icon="calendar-outline"
         onChangeText={value => change('due', value)} maxLength={10} editable={!busy} />
       <Text style={s.small}>Le brouillon est enregistré sur cet appareil.</Text>
-      <Button title="Enregistrer le dépôt" icon="check" busy={busy} onPress={submit} />
+      <Button title="Enregistrer le dépôt" icon="check" busy={busy} disabled={draft.mode === 'catalog' && hasUnavailable} onPress={submit} />
     </View>}
   </Page>;
 }
@@ -292,6 +306,7 @@ export function StaffOrdersScreen({ route, navigation }) {
 export function ClientOrdersScreen({ navigation }) {
   const { session } = useSession();
   const resource = useResource('/orders');
+  const notifications = useResource('/notifications');
   const [filter, setFilter] = useState('all');
   const orders = resource.data || [];
   const ready = orders.filter(order => order.status === 2);
@@ -302,6 +317,8 @@ export function ClientOrdersScreen({ navigation }) {
       <View style={{ flex: 1 }}><Button title="Mes rendez-vous" icon="calendar-outline" secondary onPress={() => navigation.navigate('Mes rendez-vous')} /></View>
       <View style={{ flex: 1 }}><Button title="Tarifs" icon="tag-outline" secondary onPress={() => navigation.navigate('Tarifs')} /></View>
     </View>
+    <Button title={notifications.data?.unread ? 'Notifications (' + notifications.data.unread + ')' : 'Notifications'} icon="bell-outline" secondary
+      onPress={() => navigation.navigate('Notifications')} />
     {ready.length > 0 && <Hero title={ready.length === 1 ? 'Une commande prête' : ready.length + ' commandes prêtes'}
       text="Vos vêtements sont disponibles au pressing." icon="check-circle-outline">
       <Button title={ready[0].reference} light icon="arrow-right" onPress={() => navigation.navigate('Détail et suivi', { id: ready[0].id })} />

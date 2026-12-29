@@ -3,13 +3,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { catalog, priceLines } from './catalog.mjs';
+import { catalog, priceLines, sameSelection } from './catalog.mjs';
+import { installOperations, validSlot } from './operations.mjs';
 
 const stages = ['Déposée', 'En traitement', 'Prête', 'Retirée'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digest = token => createHash('sha256').update(token).digest('hex');
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const dateOnly = value => value.toISOString().slice(0, 10);
+const today = () => dateOnly(new Date());
 function validDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(value + 'T00:00:00Z');
@@ -101,6 +103,13 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     }
   }
 
+  const operations = installOperations(db);
+  const catalogOptions = db.prepare('SELECT cents, active FROM catalog_options WHERE id = ?');
+  const getCatalog = () => catalog.map(item => {
+    const settings = catalogOptions.get(item.id);
+    return { ...item, cents: settings?.cents ?? item.cents, active: settings ? Boolean(settings.active) : true };
+  });
+  const activeCatalog = () => getCatalog().filter(item => item.active);
   const app = express();
   app.disable('x-powered-by');
   app.use('/api', express.json({ limit: '16kb' }));
@@ -140,7 +149,12 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
   }
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, demo }));
-  app.get('/api/catalog', (_req, res) => res.json(catalog));
+  app.get('/api/catalog', (_req, res) => res.json(activeCatalog()));
+  app.post('/api/estimates', (req, res) => {
+    const estimate = priceLines(req.body?.selection, activeCatalog());
+    if (!estimate) return fail(res, 400, 'Vérifiez la sélection et la disponibilité des articles.');
+    res.json(estimate);
+  });
   app.post('/api/auth/register', limitAuth, (req, res) => {
     const name = clean(req.body?.name, 80);
     const email = clean(req.body?.email, 254).toLowerCase();
@@ -176,6 +190,7 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (req.user.role !== 'staff') return fail(res, 403, 'Cet écran est réservé au commerçant.');
     next();
   }
+  operations.mount(app, { staff, fail, validDate, today, getCatalog, baseCatalog: catalog });
 
   const orderQuery = `SELECT o.*, u.name AS clientName, u.email AS clientEmail,
     l.lines, p.method, p.paid_at AS paidAt
@@ -204,7 +219,7 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (req.user.role !== 'client') return fail(res, 403, 'Cette action est réservée au client.');
     const { date, slot } = req.body ?? {};
     const note = clean(req.body?.note, 300);
-    if (!validDate(date) || date < dateOnly(new Date()) || !['morning', 'afternoon'].includes(slot) || !note) {
+    if (!validDate(date) || date < today() || !validSlot(slot) || !note) {
       return fail(res, 400, 'Choisissez une date à venir, un créneau et décrivez les vêtements.');
     }
     const repeated = db.prepare(`SELECT id, note FROM appointments WHERE client_id = ? AND date = ? AND slot = ?
@@ -212,6 +227,9 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (repeated) {
       if (repeated.note !== note) return fail(res, 409, 'Vous avez déjà une demande active pour ce créneau.');
       return res.json(appointmentView(appointmentById.get(repeated.id)));
+    }
+    if (!operations.remaining(date).some(period => period.slot === slot && period.remaining > 0)) {
+      return fail(res, 409, 'Ce créneau est complet. Choisissez une autre date ou demi-journée.');
     }
     const id = randomUUID();
     db.prepare('INSERT INTO appointments (id, client_id, date, slot, note, created) VALUES (?, ?, ?, ?, ?, ?)')
@@ -229,9 +247,10 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (row.status !== 'pending' && (row.status !== 'confirmed' || status !== 'cancelled')) {
       return fail(res, 409, 'Cette demande a déjà été traitée.');
     }
-    const change = db.prepare('UPDATE appointments SET status = ? WHERE id = ? AND status = ?')
-      .run(status, row.id, row.status);
-    if (!change.changes) return fail(res, 409, 'Cette demande a déjà été traitée.');
+    if (status === 'confirmed' && row.date < today()) return fail(res, 409, 'Ce créneau est déjà passé.');
+    const change = status === 'confirmed' ? operations.confirm.run(row.id)
+      : db.prepare('UPDATE appointments SET status = ? WHERE id = ? AND status = ?').run(status, row.id, row.status);
+    if (!change.changes) return fail(res, 409, status === 'confirmed' ? 'Ce créneau est complet ou a déjà été traité.' : 'Cette demande a déjà été traitée.');
     res.json(appointmentView(appointmentById.get(row.id)));
   });
   app.get('/api/me', (req, res) => res.json(publicUser(req.user)));
@@ -252,12 +271,12 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
   });
   app.post('/api/orders', staff, (req, res) => {
     const selection = req.body?.selection;
-    const pricing = selection === undefined ? null : priceLines(selection);
-    const items = pricing?.items ?? clean(req.body?.items, 300);
+    const manualItems = clean(req.body?.items, 300);
     const email = clean(req.body?.email, 254).toLowerCase();
-    const { due, requestId, appointmentId } = req.body ?? {};
-    const cents = pricing?.cents ?? req.body?.cents;
-    if ((selection !== undefined && !pricing) || !items || !emailPattern.test(email) || !Number.isInteger(cents) || cents < 1 || cents > 1000000 ||
+    const { cents: manualCents, due, requestId, appointmentId, expectedCents } = req.body ?? {};
+    if (selection !== undefined && !priceLines(selection)) return fail(res, 400, 'Vérifiez les articles et les quantités.');
+    if (!emailPattern.test(email) || (selection === undefined &&
+        (!manualItems || !Number.isInteger(manualCents) || manualCents < 1 || manualCents > 1000000)) ||
         !validDate(due) || (appointmentId !== undefined && (typeof appointmentId !== 'string' || !appointmentId)) ||
         typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{12,80}$/.test(requestId)) {
       return fail(res, 400, 'Vérifiez l’e-mail, les vêtements, le prix et la date de retrait.');
@@ -268,12 +287,21 @@ export function createApp({ file = ':memory:', demo = false, staffEmail, staffPa
     if (existing) {
       const storedOrder = byId.get(existing.id);
       const storedAppointment = db.prepare('SELECT id FROM appointments WHERE order_id = ?').get(existing.id);
-      if (existing.client_id !== client.id || existing.items !== items || existing.cents !== cents || existing.due !== due ||
-        storedOrder.lines !== (pricing ? JSON.stringify(pricing.lines) : null) || storedAppointment?.id !== appointmentId) {
+      const matchingItems = selection === undefined
+        ? !storedOrder.lines && existing.items === manualItems && existing.cents === manualCents
+        : storedOrder.lines && sameSelection(selection, JSON.parse(storedOrder.lines));
+      if (existing.client_id !== client.id || !matchingItems || existing.due !== due || storedAppointment?.id !== appointmentId) {
         return fail(res, 409, 'Ce brouillon correspond à un dépôt déjà enregistré. Vérifiez vos commandes.');
       }
       return res.json(formatOrder(byId.get(existing.id)));
     }
+    const pricing = selection === undefined ? null : priceLines(selection, activeCatalog());
+    if (selection !== undefined && !pricing) return fail(res, 400, 'Vérifiez la sélection et la disponibilité des articles.');
+    if (pricing && expectedCents !== undefined && expectedCents !== pricing.cents) {
+      return fail(res, 409, 'Les tarifs ont changé. Actualisez le catalogue avant de valider.');
+    }
+    const items = pricing?.items ?? manualItems;
+    const cents = pricing?.cents ?? manualCents;
     const appointment = appointmentId ? appointmentById.get(appointmentId) : null;
     if (appointmentId && (!appointment || appointment.client_id !== client.id || appointment.status !== 'confirmed')) {
       return fail(res, 409, 'Cette demande doit être confirmée et liée à ce client.');

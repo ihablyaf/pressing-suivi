@@ -14,6 +14,10 @@ Quand le statut passe à **Prête**, les vêtements sont disponibles. Le commer�
 
 Depuis l’accueil, choisissez **Voir les tarifs** pour consulter les prix par vêtement. Une fois connecté, ouvrez **Mes rendez-vous**, puis **Demander un créneau**. Indiquez une date, une préférence matin ou après-midi et les vêtements prévus. Actualisez la liste pour vérifier la réponse du pressing. Vous pouvez annuler la demande avant que le dépôt soit enregistré.
 
+Touchez un vêtement du catalogue pour le voir en 3D. Faites-le pivoter en glissant ou avec les boutons de rotation. Dans **Estimer mon dépôt**, choisissez les quantités et demandez le total. Si vous êtes connecté, **Préparer un rendez-vous** reprend la liste des vêtements. Le nombre affiché à côté d’une demi-journée indique les places encore disponibles.
+
+Ouvrez **Notifications** depuis **Mes commandes** pour voir les confirmations, les vêtements prêts et les règlements. Chaque message donne accès au dépôt ou aux rendez-vous.
+
 ## Enregistrer un dépôt au comptoir
 
 1. Connectez-vous avec le compte commerçant.
@@ -28,6 +32,10 @@ Vous pouvez quitter le formulaire et reprendre le brouillon sur le même apparei
 Si le client a demandé un créneau, ouvrez l’onglet **Demandes**, puis confirmez ou refusez sa demande. À l’arrivée des vêtements, choisissez **Préparer le dépôt**, puis **Associer cette demande** et complétez la saisie.
 
 Après réception du règlement, ouvrez la commande et choisissez **Saisir le règlement**. Indiquez espèces ou carte selon le moyen utilisé au comptoir. Le détail du dépôt affiche ensuite la date et le moyen de règlement au client.
+
+## Piloter le pressing
+
+Dans **Pilotage**, le **Bilan** couvre les 7, 30 ou 90 derniers jours. Le reste à encaisser regroupe tous les dépôts sans règlement enregistré. Dans **Catalogue**, modifiez un prix ou masquez un article pour les prochains dépôts. Dans **Capacité**, choisissez combien de rendez-vous peuvent être confirmés par demi-journée. La valeur 0 ferme un créneau aux nouvelles demandes et conserve les rendez-vous confirmés.
 
 ## En cas de problème
 
